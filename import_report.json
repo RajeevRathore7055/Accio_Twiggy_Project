@@ -1,0 +1,10 @@
+{
+  "restaurants": 120,
+  "dishes": 3000,
+  "expected": {
+    "restaurants": 120,
+    "dishes": 3000
+  },
+  "unknown_allergens": 0,
+  "intents_file_entries": 40
+}

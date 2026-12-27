@@ -9,6 +9,17 @@ HIGH_VALUE = 2000
 
 class Rejected(ValueError): pass
 
+ALIASES = {"peanuts": {"peanut"}, "tree_nuts": {"tree_nut"}, "nuts": {"peanut", "tree_nut"},
+           "eggs": {"egg"}, "milk": {"dairy"}, "lactose": {"dairy"}, "soya": {"soy"}, "wheat": {"gluten"}}
+
+def norm(items):
+    """Compare allergens in one spelling without changing stored data."""
+    out = set()
+    for a in items:
+        key = a.strip().lower().replace(" ", "_").replace("-", "_")
+        out |= ALIASES.get(key, {key})
+    return out
+
 def check_dish(u, d, r):
     if not r.is_open: raise Rejected(f"{r.name} is closed")
     if not d.available: raise Rejected(f"{d.name} is unavailable")
@@ -18,7 +29,7 @@ def check_dish(u, d, r):
         raise Rejected(f"{d.name} does not fit a {u.diet} diet")
     if u.allergens:
         if d.allergens is None: raise Rejected(f"{d.name}: allergen information unknown")
-        hit = {a.lower() for a in u.allergens} & {a.lower() for a in d.allergens}
+        hit = norm(u.allergens) & norm(d.allergens)
         if hit: raise Rejected(f"{d.name} contains {', '.join(sorted(hit))}")
 
 def eta(u, r, prep):
