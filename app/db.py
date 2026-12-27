@@ -1,8 +1,30 @@
 import os
+from pathlib import Path
 from sqlalchemy import create_engine, Column as C, Integer as I, String as S, Float as F, Boolean as B, JSON, ForeignKey as FK, CheckConstraint
 from sqlalchemy.orm import declarative_base, sessionmaker
 
-URL = os.getenv("DATABASE_URL", "sqlite:///twiggy.db")
+def _load_env_var(name):
+    if name in os.environ:
+        return os.environ[name]
+    root = Path(__file__).resolve().parent.parent
+    for fname in (".env.local", ".env"):
+        p = root / fname
+        if not p.exists():
+            continue
+        for line in p.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            if k.strip() == name:
+                return v.strip().strip('"').strip("'")
+    return None
+
+URL = _load_env_var("DATABASE_URL") or "sqlite:///twiggy.db"
+if URL.startswith("postgres://"):
+    URL = "postgresql+psycopg2://" + URL[len("postgres://"):]
+elif URL.startswith("postgresql://"):
+    URL = "postgresql+psycopg2://" + URL[len("postgresql://"):]
 engine = create_engine(URL, pool_pre_ping=True)
 Session = sessionmaker(engine, expire_on_commit=False)
 Base = declarative_base()
