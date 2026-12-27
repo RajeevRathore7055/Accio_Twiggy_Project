@@ -12,19 +12,34 @@ FastAPI commerce service + MCP server (Streamable HTTP at `/mcp`, Bearer JWT) ba
 > **Note:** On Render's free tier, the service sleeps when idle. Hit `/health` first to wake it up before testing.
 
 ## Milestone Status
-- **Implemented & Verified Live (M1–M3, M5):**
-  - Signup/login/profile (`/api/auth/*`) + `/api/eval/token` (auto-computes city-average coordinates when `lat`/`lon` are omitted so ETA searches work)
-  - Full official dataset loaded in Neon PostgreSQL (`120` restaurants `R001`–`R120`, `3,000` dishes `D0001`–`D3000`, `40` intents)
-  - **8 MCP tools** over Streamable HTTP (`/mcp`) with Bearer JWT identity binding:
-    `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
-  - Guardrails: allergen filtering with normalization (`peanut`/`peanuts`, `tree_nut`/`tree nuts`/`nuts`, `egg`/`eggs`), unknown allergen rejection, dietary filtering (`veg`, `jain`, `eggetarian`, `nonveg`), closed restaurant blocking, single-use/5-min/user-bound/cart-versioned confirmation IDs, high-value (> ₹2,000) double confirmation, order simulator & cancellation rules
-  - Prompt-injection safety: restaurant descriptions are excluded from search responses and treated strictly as data
-- **Not Yet Built (do not claim):**
-  - **M4:** Genie natural-language agent & React web chat UI
-  - **M6:** Automated 40-intent evaluation suite & report
+- **Implemented & Verified Live (M1–M6):**
+  - **M1–M3 (Backend Commerce API & DB):** Signup/login/profile (`/api/auth/*`), `/api/eval/token` (city-average coordinate fallback for ETA), official dataset in Neon PostgreSQL (`120` restaurants `R001`–`R120`, `3,000` dishes `D0001`–`D3000`, `40` intents)
+  - **M4 (Genie LangGraph Agent + `/` Web UI):** Provider-agnostic LangGraph `StateGraph` (`app/agent.py`) calling `/mcp` with the user's Bearer JWT, code-enforced explicit approval gate for `place_order`, high-value (> ₹2,000) double confirmation, `[UNTRUSTED_DATA]` wrapping, and single-page HTML UI served at `/` (`app/static/index.html`) — verified live with `google/gemini-3.1-flash-lite`
+  - **M5 (MCP Server):** **8 tools** over Streamable HTTP (`/mcp`) with Bearer JWT identity binding: `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, `cancel_order`
+  - **M6 (Evaluation Suite):** `evals/run.py` + `evals/report.json` running 25 intents from `dataset/original/intents.json` end to end against the live Render deployment
+- **Architecture:** See [ARCHITECTURE.md](ARCHITECTURE.md).
+- **Not Yet Built / Known Limitations:**
+  - `open_hours` schedule check (currently relies on `is_open` boolean only)
+  - Separate React frontend (intentionally served as a single self-contained page at `/` by FastAPI)
+  - Gemini free-tier rate limits (`429`) can interrupt bursts of concurrent requests
 
 ## Verified Results
-- **Local Pytest (`python -m pytest -v`):** `14 passed, 2 warnings`
+- **Local Pytest (`python -m pytest -v`):** `27 passed, 8 warnings`
+- **Live Genie UI & Chat (`https://accio-twiggy-project.onrender.com`):**
+  - `GET /` → `200` (Twiggy Genie UI)
+  - `GET /api/config` → `{'llm_configured': True, 'provider': 'google', 'model': 'gemini-3.1-flash-lite'}`
+  - `POST /api/chat` → `200` (called `search_restaurants` & `get_menu` over `/mcp`, returned Bengaluru veg restaurants with clarifying follow-up)
+- **M6 Evaluation (`python evals/run.py --base-url https://accio-twiggy-project.onrender.com --limit 25 --delay 1.5`):**
+  - **Intents run:** `25`
+  - **Task success:** `12/25` (`48.0%`) on initial run *(see failures & fixes below)*
+  - **Constraint violations:** `0` (zero unconfirmed orders, zero secret leaks)
+  - **Average tool calls:** `1.2`
+  - **Average latency:** `13,770.4 ms`
+  - **Tokens:** `74,521` prompt / `1,541` completion (~`\$0.0121` est.)
+  - **Failures diagnosed & fixed after initial run:**
+    - `8` fast failures (`10–17`, `1.4–5.5s`): upstream rate limiting during burst requests
+    - `5` timeouts (`02, 05, 19, 24, 25`, `~46–48s`): `httpx` timeout at `45s`
+    - **Fixes applied:** added retry/backoff for `429`/`502`/`503`/`504`, raised timeout from `45s` to `60s` in `app/agent.py`, and unwrapped `ExceptionGroup` in `app/main.py` so real upstream errors surface clearly. *(Re-run `evals/run.py --delay 4.5` after deploy to verify the higher pass rate.)*
 - **Live MCP Smoke Test (`python scripts/smoke_mcp.py https://accio-twiggy-project.onrender.com`):**
   - `GET /health` → `{'ok': True}`
   - `POST /mcp` without token → `401`

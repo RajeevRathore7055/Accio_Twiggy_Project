@@ -9,6 +9,7 @@ Environment variables (no secrets hardcoded):
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -163,8 +164,14 @@ async def _call_openai_compat(messages: list[dict[str, Any]], tools: list[dict[s
         "Authorization": f"Bearer {cfg['api_key']}",
         "Content-Type": "application/json",
     }
-    async with httpx.AsyncClient(timeout=45) as client:
-        r = await client.post(f"{cfg['base_url']}/chat/completions", json=payload, headers=headers)
+    async with httpx.AsyncClient(timeout=60) as client:
+        for attempt in range(3):
+            r = await client.post(f"{cfg['base_url']}/chat/completions", json=payload, headers=headers)
+            if r.status_code in (429, 502, 503, 504) and attempt < 2:
+                await asyncio.sleep(2.5 * (attempt + 1))
+                continue
+            r.raise_for_status()
+            return r.json()
         r.raise_for_status()
         return r.json()
 

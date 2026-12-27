@@ -196,7 +196,10 @@ async def chat(req: ChatReq, request: Request, uid=Depends(current)):
     try:
         return await genie_agent.run_agent_turn(uid, bearer, req.message, req.session_id, mcp_url=mcp_url)
     except Exception as e:
-        raise HTTPException(502, f"Agent error: {type(e).__name__}: {e}")
+        inner = e
+        while hasattr(inner, "exceptions") and inner.exceptions:
+            inner = inner.exceptions[0]
+        raise HTTPException(502, f"Agent error: {type(inner).__name__}: {inner}")
 
 @app.get("/health")
 def health(): return {"ok": True}
