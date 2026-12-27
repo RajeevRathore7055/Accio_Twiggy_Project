@@ -25,15 +25,20 @@ FastAPI commerce service + MCP server (Streamable HTTP at `/mcp`, Bearer JWT) ba
 
 ## Verified Results
 - **Local Pytest (`python -m pytest -v`):** `14 passed, 2 warnings`
-- **Live Render + Neon Production Verification:**
-  - `/health` → `{"ok": true}`
-  - `/docs` → `HTTP 200`
-  - `POST /api/eval/token` (Bengaluru, no `lat`/`lon`) → `lat=12.9680, lon=77.5871`
-  - `GET /api/restaurants?city=Bengaluru&max_eta=45` → `18` restaurants (`R001` has `18` safe dishes)
-  - Guardrails live: closed restaurant `R013` (`D0301`), peanut dish `D0010` (for profile `peanuts`), non-veg dish `D0002`, and tree nut dish `D0003` (for profile `tree nuts`) all blocked with `400`
-  - Cart → preview → invalid CID blocked → cross-user CID blocked → place → reuse CID blocked → cross-user track/cancel blocked → cancel (`order 9172a37254c03677` cancelled)
-  - High-value (> ₹2,000) order blocked without `confirm_high_value=true` (tested at `total=8605.0`)
-  - Live `/mcp`: unauthenticated returns `401`; authenticated Streamable HTTP lists all **8 tools**, runs `search_restaurants` (`18` hits), and rejects peanut dish `D0010` (`isError: True`)
+- **Live MCP Smoke Test (`python scripts/smoke_mcp.py https://accio-twiggy-project.onrender.com`):**
+  - `GET /health` → `{'ok': True}`
+  - `POST /mcp` without token → `401`
+  - `POST /api/eval/token` (veg, peanuts, Bengaluru, 500) → token issued
+  - `list_tools` → 8 tools (`add_to_cart`, `cancel_order`, `get_menu`, `place_order`, `preview_order`, `search_restaurants`, `track_order`, `view_cart`)
+  - `search_restaurants` → `18` open restaurants (picked `R001`)
+  - `get_menu(R001)` → `18` safe dishes, all with `eta_minutes`, `0` peanut dishes
+  - `add_to_cart(D0010)` → rejected (peanut guardrail)
+  - `add_to_cart(D0001)` + `view_cart` → `1` item, `total=373.0`
+  - `place_order(invalid)` → rejected
+  - `preview_order` → `confirmation_id` issued, `total=373.0`
+  - `place_order` → `order_id=1b18bbbe2cf9ddbb`, `status=PLACED`, `eta_minutes=37`
+  - `track_order` → `PLACED`
+  - `cancel_order` → `CANCELLED`
 - **Neon PostgreSQL row counts:** `restaurants = 120`, `dishes = 3000`
 
 ## Run Locally (PowerShell)
