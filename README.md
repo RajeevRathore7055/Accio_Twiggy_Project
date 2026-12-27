@@ -82,6 +82,23 @@ uvicorn app.main:app --port 8000
 - Environment Variables: `DATABASE_URL`, `JWT_SECRET_KEY`, `PYTHON_VERSION=3.12.8`
 - Optional: `ORDER_SIMULATOR_INTERVAL` (`30`), `DELIVERY_KMPH` (`20`), `DELIVERY_FEE` (`30`)
 
+## Test Logins & Demo Access
+No hardcoded credentials are stored in the repo. To test immediately:
+- **In the Web UI (`/`):** Click **Quick Demo (Bengaluru, veg, peanuts)**, or create any account with **Signup** (8+ character password).
+- **Via API / MCP Inspector:** Call `POST https://accio-twiggy-project.onrender.com/api/eval/token` with:
+  ```json
+  {"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}
+  ```
+
+## AI Usage Log
+- AI coding assistance (**Antigravity**) was used to:
+  - Fix the `eval_token` city-average coordinate fallback (`app/main.py`)
+  - Add allergen spelling normalization (`peanut`/`peanuts`, `tree_nut`/`tree nuts`/`nuts`, `egg`/`eggs`) in `app/service.py`
+  - Add `.env.local` fallback and `postgresql+psycopg2://` normalization for SQLAlchemy 2.1 in `app/db.py`
+  - Implement the LangGraph Genie agent (`app/agent.py`), single-page web UI (`app/static/index.html`), live MCP smoke test (`scripts/smoke_mcp.py`), M6 eval runner (`evals/run.py`), unit/integration tests (`tests/test_agent.py`, `tests/conftest.py`), and docs (`README.md`, `ARCHITECTURE.md`)
+  - Diagnose local ISP DNS issues and run live Render + Neon verification and the 25-intent evaluation
+- The **runtime Genie agent** uses `google/gemini-3.1-flash-lite` (configurable via `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`).
+
 ## Safety Notes
 - Unknown allergen data is rejected for users with allergies. Allergen matching normalizes common singular/plural spellings (`peanut`/`peanuts`, `tree_nut`/`tree nuts`/`nuts`, `egg`/`eggs`).
 - Confirmation IDs are random, user-bound, 5-minute TTL, single-use (atomic `UPDATE ... WHERE used=false`), and bound to cart version & total.
