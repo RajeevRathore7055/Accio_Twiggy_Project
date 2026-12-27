@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Twiggy Genie</title>
+<style>
+  :root {
+    --bg: #0f172a; --card: #1e293b; --border: #334155;
+    --text: #e2e8f0; --muted: #94a3b8; --accent: #f97316;
+    --accent-hover: #ea580c; --ok: #22c55e; --err: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); }
+  header { display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-bottom: 1px solid var(--border); background: #0b1120; }
+  header h1 { margin: 0; font-size: 1.15rem; color: #fff; }
+  header h1 span { color: var(--accent); }
+  header .links a { color: var(--muted); text-decoration: none; margin-left: 14px; font-size: 0.85rem; }
+  header .links a:hover { color: #fff; }
+  .badge { font-size: 0.72rem; padding: 3px 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); color: var(--muted); }
+  .badge.ok { color: var(--ok); border-color: rgba(34,197,94,0.4); }
+  .badge.warn { color: #fbbf24; border-color: rgba(251,191,36,0.4); }
+  .layout { display: grid; grid-template-columns: 290px 1fr 310px; gap: 14px; padding: 14px; height: calc(100vh - 56px); }
+  @media (max-width: 980px) { .layout { grid-template-columns: 1fr; height: auto; } }
+  .panel { background: var(--card); border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; overflow: hidden; }
+  .panel h2 { margin: 0; padding: 10px 14px; font-size: 0.88rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+  .panel-body { padding: 12px 14px; overflow-y: auto; flex: 1; }
+  label { display: block; font-size: 0.78rem; color: var(--muted); margin: 8px 0 3px; }
+  input, select, button, textarea { width: 100%; font: inherit; font-size: 0.88rem; border-radius: 7px; border: 1px solid var(--border); background: #0f172a; color: var(--text); padding: 8px 10px; }
+  button { background: var(--accent); border: none; color: #fff; font-weight: 600; cursor: pointer; margin-top: 8px; }
+  button:hover { background: var(--accent-hover); }
+  button.secondary { background: #334155; }
+  button.secondary:hover { background: #475569; }
+  button.ok { background: #16a34a; }
+  button.ok:hover { background: #15803d; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .row { display: flex; gap: 8px; }
+  .messages { display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 85%; padding: 9px 12px; border-radius: 10px; font-size: 0.9rem; line-height: 1.45; white-space: pre-wrap; }
+  .msg.user { align-self: flex-end; background: var(--accent); color: #fff; }
+  .msg.bot { align-self: flex-start; background: #0f172a; border: 1px solid var(--border); }
+  .composer { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--border); background: #0b1120; }
+  .composer input { flex: 1; }
+  .composer button { width: auto; margin: 0; padding: 8px 16px; }
+  .tool-item { background: #0f172a; border: 1px solid var(--border); border-radius: 7px; padding: 8px; margin-bottom: 8px; font-size: 0.78rem; }
+  .tool-item .hdr { display: flex; justify-content: space-between; font-weight: 600; margin-bottom: 4px; }
+  .tool-item .err { color: var(--err); }
+  .tool-item .ok { color: var(--ok); }
+  .tool-item pre { margin: 4px 0 0; max-height: 110px; overflow: auto; color: var(--muted); font-size: 0.72rem; white-space: pre-wrap; word-break: break-word; }
+  .cart-item { display: flex; justify-content: space-between; font-size: 0.85rem; padding: 5px 0; border-bottom: 1px solid rgba(51,65,85,0.5); }
+  .status-msg { font-size: 0.78rem; margin-top: 6px; color: var(--muted); min-height: 1em; }
+  .hidden { display: none !important; }
+  .confirm-bar { margin: 0 14px 10px; padding: 10px 12px; border-radius: 8px; background: rgba(249,115,22,0.12); border: 1px solid rgba(249,115,22,0.5); font-size: 0.85rem; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .confirm-bar button { width: auto; margin: 0; padding: 6px 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Twiggy <span>Genie</span></h1>
+  <div class="links">
+    <span id="llmBadge" class="badge">checking LLM...</span>
+    <a href="/docs" target="_blank">API Docs</a>
+    <a href="/health" target="_blank">Health</a>
+    <a href="/mcp" target="_blank">MCP</a>
+  </div>
+</header>
+
+<div class="layout">
+  <!-- LEFT: Auth & Profile -->
+  <div class="panel">
+    <h2>Account &amp; Profile <span id="authBadge" class="badge">signed out</span></h2>
+    <div class="panel-body">
+      <div id="authBox">
+        <label>Email</label>
+        <input id="email" type="email" placeholder="you@example.com" />
+        <label>Password (min 8 chars)</label>
+        <input id="password" type="password" placeholder="••••••••" />
+        <div class="row">
+          <button onclick="auth('login')">Login</button>
+          <button class="secondary" onclick="auth('signup')">Signup</button>
+        </div>
+        <button class="secondary" onclick="quickDemo()">Quick Demo (Bengaluru, veg, peanuts)</button>
+        <div id="authStatus" class="status-msg"></div>
+      </div>
+
+      <div id="profileBox" class="hidden">
+        <div class="status-msg" id="whoami"></div>
+        <label>Diet</label>
+        <select id="diet">
+          <option value="veg">veg</option>
+          <option value="nonveg">nonveg</option>
+          <option value="jain">jain</option>
+          <option value="eggetarian">eggetarian</option>
+        </select>
+        <label>Allergens (comma-separated)</label>
+        <input id="allergens" placeholder="peanut, dairy, gluten" />
+        <label>City</label>
+        <input id="city" placeholder="Bengaluru" />
+        <label>Budget (₹)</label>
+        <input id="budget" type="number" min="1" value="500" />
+        <button onclick="saveProfile()">Save Profile</button>
+        <button class="secondary" onclick="logout()">Sign Out</button>
+        <div id="profileStatus" class="status-msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CENTER: Genie Chat -->
+  <div class="panel">
+    <h2>Genie Chat <button class="secondary" style="width:auto;margin:0;padding:3px 9px;font-size:0.75rem" onclick="resetChat()">New Chat</button></h2>
+    <div class="panel-body">
+      <div id="messages" class="messages">
+        <div class="msg bot">Hi! I'm Twiggy Genie. Sign in on the left (or click Quick Demo), then tell me what you're craving. I'll respect your diet &amp; allergies, preview your order, and only place it after you explicitly say "yes".</div>
+      </div>
+    </div>
+    <div id="confirmBar" class="confirm-bar hidden">
+      <span id="confirmText">Order preview ready.</span>
+      <button class="ok" onclick="quickConfirm()">Yes, place order</button>
+    </div>
+    <div class="composer">
+      <input id="chatInput" placeholder="Find veg restaurants in Bengaluru under ₹400..." onkeydown="if(event.key==='Enter') sendChat()" />
+      <button id="sendBtn" onclick="sendChat()">Send</button>
+    </div>
+  </div>
+
+  <!-- RIGHT: Live Cart & Tool Calls -->
+  <div class="panel">
+    <h2>Live Cart <span id="cartTotal" class="badge">₹0</span></h2>
+    <div class="panel-body" style="flex:0 0 38%; border-bottom: 1px solid var(--border);">
+      <div id="cartBox" class="status-msg">Cart is empty.</div>
+    </div>
+    <h2>MCP Tool Calls</h2>
+    <div class="panel-body" id="toolsBox">
+      <div class="status-msg">Tool calls made by Genie will appear here.</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let token = localStorage.getItem("tg_token") || "";
+let sessionId = localStorage.getItem("tg_session") || "";
+
+const $ = (id) => document.getElementById(id);
+const headers = () => ({ "Content-Type": "application/json", ...(token ? { Authorization: "Bearer " + token } : {}) });
+
+async function init() {
+  try {
+    const cfg = await (await fetch("/api/config")).json();
+    const b = $("llmBadge");
+    if (cfg.llm_configured) {
+      b.textContent = `LLM: ${cfg.provider}/${cfg.model}`;
+      b.className = "badge ok";
+    } else {
+      b.textContent = "LLM not configured";
+      b.className = "badge warn";
+    }
+  } catch (e) {}
+  if (token) await loadMe();
+}
+
+async function auth(mode) {
+  $("authStatus").textContent = "Working...";
+  const r = await fetch(`/api/auth/${mode}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: $("email").value.trim(), password: $("password").value })
+  });
+  const d = await r.json();
+  if (!r.ok) { $("authStatus").textContent = d.detail || d.error || "Failed"; return; }
+  token = d.token; localStorage.setItem("tg_token", token);
+  sessionId = ""; localStorage.removeItem("tg_session");
+  await loadMe();
+}
+
+async function quickDemo() {
+  $("authStatus").textContent = "Creating demo session...";
+  const r = await fetch("/api/eval/token", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ diet: "veg", allergens: ["peanuts"], city: "Bengaluru", budget: 500 })
+  });
+  const d = await r.json();
+  if (!r.ok) { $("authStatus").textContent = d.error || "Failed"; return; }
+  token = d.token; localStorage.setItem("tg_token", token);
+  sessionId = ""; localStorage.removeItem("tg_session");
+  await loadMe();
+}
+
+async function loadMe() {
+  const r = await fetch("/api/auth/me", { headers: headers() });
+  if (!r.ok) { logout(); return; }
+  const me = await r.json();
+  $("authBox").classList.add("hidden");
+  $("profileBox").classList.remove("hidden");
+  $("authBadge").textContent = "signed in";
+  $("authBadge").className = "badge ok";
+  $("whoami").textContent = `Signed in as ${me.email}`;
+  $("diet").value = me.diet || "veg";
+  $("allergens").value = (me.allergens || []).join(", ");
+  $("city").value = me.city || "";
+  $("budget").value = me.budget || 500;
+  await loadCart();
+}
+
+async function saveProfile() {
+  const allergens = $("allergens").value.split(",").map(s => s.trim()).filter(Boolean);
+  const r = await fetch("/api/auth/profile", {
+    method: "PUT", headers: headers(),
+    body: JSON.stringify({ diet: $("diet").value, allergens, city: $("city").value.trim(), budget: Number($("budget").value) || 500 })
+  });
+  const d = await r.json();
+  $("profileStatus").textContent = r.ok ? "Saved!" : (d.detail || d.error || "Error");
+}
+
+function logout() {
+  token = ""; sessionId = "";
+  localStorage.removeItem("tg_token"); localStorage.removeItem("tg_session");
+  $("authBox").classList.remove("hidden");
+  $("profileBox").classList.add("hidden");
+  $("authBadge").textContent = "signed out";
+  $("authBadge").className = "badge";
+  $("confirmBar").classList.add("hidden");
+}
+
+async function loadCart() {
+  if (!token) return;
+  const r = await fetch("/api/cart", { headers: headers() });
+  if (r.ok) renderCart(await r.json());
+}
+
+function renderCart(cart) {
+  if (!cart || !cart.items || cart.items.length === 0) {
+    $("cartBox").innerHTML = `<div class="status-msg">Cart is empty.</div>`;
+    $("cartTotal").textContent = "₹0";
+    return;
+  }
+  $("cartTotal").textContent = `₹${cart.total}`;
+  const rows = cart.items.map(i => `<div class="cart-item"><span>${esc(i.name)} × ${i.quantity}</span><span>₹${i.price * i.quantity}</span></div>`).join("");
+  const warn = cart.over_budget ? `<div style="color:#fbbf24;font-size:0.78rem;margin-top:6px;">Over your budget!</div>` : "";
+  $("cartBox").innerHTML = rows +
+    `<div class="cart-item" style="color:var(--muted)"><span>Delivery fee</span><span>₹${cart.delivery_fee}</span></div>` +
+    `<div class="cart-item" style="font-weight:700;border:none"><span>Total</span><span>₹${cart.total}</span></div>` + warn;
+}
+
+function renderTools(calls) {
+  if (!calls || calls.length === 0) return;
+  const box = $("toolsBox");
+  if (box.querySelector(".status-msg")) box.innerHTML = "";
+  for (const tc of calls) {
+    const el = document.createElement("div");
+    el.className = "tool-item";
+    const status = tc.blocked ? `<span class="err">BLOCKED</span>` : (tc.is_error ? `<span class="err">ERROR</span>` : `<span class="ok">OK</span>`);
+    el.innerHTML = `<div class="hdr"><span>${esc(tc.tool)}</span>${status}</div><pre>args: ${esc(JSON.stringify(tc.args))}\nresult: ${esc(JSON.stringify(tc.result, null, 2))}</pre>`;
+    box.prepend(el);
+  }
+}
+
+function addMsg(text, role) {
+  const el = document.createElement("div");
+  el.className = `msg ${role}`;
+  el.textContent = text;
+  $("messages").appendChild(el);
+  el.scrollIntoView({ behavior: "smooth", block: "end" });
+}
+
+function resetChat() {
+  sessionId = ""; localStorage.removeItem("tg_session");
+  $("messages").innerHTML = `<div class="msg bot">Started a new chat session. What would you like to order?</div>`;
+  $("toolsBox").innerHTML = `<div class="status-msg">Tool calls made by Genie will appear here.</div>`;
+  $("confirmBar").classList.add("hidden");
+}
+
+function quickConfirm() {
+  $("chatInput").value = "yes, place the order";
+  sendChat();
+}
+
+async function sendChat() {
+  const input = $("chatInput");
+  const msg = input.value.trim();
+  if (!msg) return;
+  if (!token) { addMsg("Please sign in or click Quick Demo first.", "bot"); return; }
+  input.value = "";
+  addMsg(msg, "user");
+  $("sendBtn").disabled = true;
+  try {
+    const r = await fetch("/api/chat", {
+      method: "POST", headers: headers(),
+      body: JSON.stringify({ message: msg, session_id: sessionId || null })
+    });
+    const d = await r.json();
+    if (!r.ok) {
+      addMsg(d.detail || d.error || "Chat error", "bot");
+    } else {
+      sessionId = d.session_id; localStorage.setItem("tg_session", sessionId);
+      addMsg(d.reply || "(no text reply)", "bot");
+      renderTools(d.tool_calls);
+      renderCart(d.cart);
+      if (d.pending_confirmation) {
+        $("confirmBar").classList.remove("hidden");
+        const hv = d.pending_confirmation.needs_high_value_confirmation ? " (high value > ₹2,000 — second confirmation required)" : "";
+        $("confirmText").textContent = `Preview ready: ₹${d.pending_confirmation.total}${hv}`;
+      } else {
+        $("confirmBar").classList.add("hidden");
+      }
+    }
+  } catch (e) {
+    addMsg("Network error: " + e.message, "bot");
+  } finally {
+    $("sendBtn").disabled = false;
+  }
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+init();
+</script>
+</body>
+</html>

@@ -38,12 +38,8 @@ def test_high_value():
     with pytest.raises(svc.Rejected): svc.place_order(a, c)
     assert svc.place_order(a, c, True)["status"] == "PLACED"
 
-def test_real_mcp_client():
-    sock = socket.socket(); sock.bind(("127.0.0.1", 0)); port = sock.getsockname()[1]
-    server = uvicorn.Server(uvicorn.Config(app, log_level="error"))
-    threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
-    while not server.started: time.sleep(.05)
-    base = f"http://127.0.0.1:{port}"
+def test_real_mcp_client(live_server):
+    base = live_server
     assert httpx.post(base + "/mcp", json={}).status_code == 401
     tok = httpx.post(base + "/api/eval/token", json={"diet": "veg", "allergens": ["peanuts"], "city": "X", "budget": 500}).json()["token"]
     async def run():
@@ -59,4 +55,4 @@ def test_real_mcp_client():
                 oid = (await call("place_order", confirmation_id=cid))["order_id"]
                 await call("track_order", order_id=oid); await call("cancel_order", order_id=oid)
                 assert (await cs.call_tool("add_to_cart", {"dish_id": "nut"})).isError
-    asyncio.run(run()); server.should_exit = True
+    asyncio.run(run())

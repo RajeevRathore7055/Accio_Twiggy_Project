@@ -1,12 +1,14 @@
 import asyncio, contextlib, os, secrets, time
 from typing import Any, Literal
 import bcrypt, jwt
-from fastapi import FastAPI, Header, HTTPException, Depends
-from fastapi.responses import JSONResponse
+from pathlib import Path
+from fastapi import FastAPI, Header, HTTPException, Depends, Request
+from fastapi.responses import FileResponse, JSONResponse
 from mcp.server.fastmcp import FastMCP, Context
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import BaseModel, Field
 from sqlalchemy import func
+from . import agent as genie_agent
 from . import service as svc
 from .db import Base, engine, Session, User, Restaurant
 
@@ -168,6 +170,33 @@ def orders(uid=Depends(current)): return svc.history(uid)
 def order(oid: str, uid=Depends(current)): return svc.track_order(uid, oid)
 @app.post("/api/orders/{oid}/cancel")
 def cancel(oid: str, uid=Depends(current)): return svc.cancel_order(uid, oid)
+
+class ChatReq(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    session_id: str | None = None
+
+@app.get("/")
+def index():
+    return FileResponse(Path(__file__).resolve().parent / "static" / "index.html")
+
+@app.get("/api/config")
+def api_config():
+    return genie_agent.public_llm_config()
+
+@app.post("/api/chat")
+async def chat(req: ChatReq, request: Request, uid=Depends(current)):
+    auth_header = request.headers.get("authorization", "")
+    _, bearer = auth_header.split(" ", 1)
+    if not genie_agent.llm_config()["configured"]:
+        raise HTTPException(503, "Genie LLM is not configured. Set LLM_PROVIDER, LLM_MODEL, and LLM_API_KEY.")
+    base_url = str(request.base_url).rstrip("/")
+    mcp_url = os.getenv("MCP_SELF_URL") or f"http://127.0.0.1:{os.getenv('PORT', '8000')}/mcp"
+    if not mcp_url:
+        mcp_url = f"{base_url}/mcp"
+    try:
+        return await genie_agent.run_agent_turn(uid, bearer, req.message, req.session_id, mcp_url=mcp_url)
+    except Exception as e:
+        raise HTTPException(502, f"Agent error: {type(e).__name__}: {e}")
 
 @app.get("/health")
 def health(): return {"ok": True}
